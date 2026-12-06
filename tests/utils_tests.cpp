@@ -99,6 +99,27 @@ TEST(TimestampParsing, TimeOfDay) {
     EXPECT_EQ(time_of_day_to_nanoseconds("13:00:30"), (13 * 3600 + 30) * ns_per_s);
 }
 
+TEST(TimestampParsing, CompactTimeOfDay) {
+    // The v2 calendar's session_open / session_close drop the colon.
+    EXPECT_EQ(time_of_day_to_nanoseconds("0400"), 4ull * 3600 * ns_per_s);
+    EXPECT_EQ(time_of_day_to_nanoseconds("2000"), 20ull * 3600 * ns_per_s);
+    EXPECT_EQ(time_of_day_to_nanoseconds("0930"), (9 * 3600 + 30 * 60) * ns_per_s);
+    EXPECT_EQ(time_of_day_to_nanoseconds(""), 0ull);
+    EXPECT_EQ(time_of_day_to_nanoseconds("040"), 0ull);
+    EXPECT_EQ(time_of_day_to_nanoseconds("04000"), 0ull);
+    EXPECT_EQ(time_of_day_to_nanoseconds("04x0"), 0ull);
+    EXPECT_EQ(time_of_day_to_nanoseconds("09:3"), 0ull);
+}
+
+TEST(TimestampParsing, RejectsOutOfRangeClockFields) {
+    // A bad field used to fold into the total, so "0960" came back as 10:00.
+    EXPECT_EQ(time_of_day_to_nanoseconds("2400"), 0ull);
+    EXPECT_EQ(time_of_day_to_nanoseconds("0960"), 0ull);
+    EXPECT_EQ(time_of_day_to_nanoseconds("09:60"), 0ull);
+    EXPECT_EQ(time_of_day_to_nanoseconds("09:30:60"), 0ull);
+    EXPECT_EQ(time_of_day_to_nanoseconds("23:59"), (23 * 3600 + 59 * 60) * ns_per_s);
+}
+
 // ---------------------------------------------------------------------------
 // RFC-3339 formatting
 // ---------------------------------------------------------------------------

@@ -44,7 +44,8 @@ namespace alpaca {
 /// paper reads `APCA_PAPER_API_KEY_ID` / `APCA_PAPER_API_SECRET_KEY` and falls back to the
 /// unprefixed pair, while live reads `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY`. Keeping the
 /// two apart matters because they are not interchangeable — a live key is rejected by
-/// `paper-api.alpaca.markets` with HTTP 401.
+/// `paper-api.alpaca.markets` with HTTP 401. Keys kept under other names are read with
+/// `credentials::from_env(env_var_names{...})` and passed in explicitly.
 class trading_client {
 public:
     explicit trading_client(credentials creds = {},
@@ -129,6 +130,15 @@ public:
 
     std::vector<calendar_day> get_calendar(const calendar_query &query = {}) const;
     market_clock get_clock() const;
+
+    /// `GET /v3/clock`: one entry per requested market, with the session `phase` (closed,
+    /// overnight, pre, core, lunch, post). Name the markets, e.g. {"NYSE", "BOATS"}.
+    std::vector<market_session_clock> get_market_clocks(const market_clock_query &query = {}) const;
+
+    /// `GET /v3/calendar/{market}`: trading days with every session bound, overnight included.
+    /// `market` is a code such as "NYSE", "NASDAQ" or "BOATS".
+    market_calendar get_market_calendar(std::string_view market,
+                                        const market_calendar_query &query = {}) const;
 
     // --- crypto funding ----------------------------------------------------
 

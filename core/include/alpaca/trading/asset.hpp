@@ -4,8 +4,10 @@
 
 #pragma once
 
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -33,8 +35,19 @@ struct asset {
     double maintenance_margin_requirement = 0.;
     double margin_requirement_long = 0.;
     double margin_requirement_short = 0.;
-    /// Free-form flags such as "ptp_no_exception", "ipo", "options_enabled".
+    /// Free-form flags: "ptp_no_exception", "ptp_with_exception", "ipo", "has_options",
+    /// "options_late_close", "fractional_eh_enabled", "overnight_tradable", "overnight_halted".
     std::vector<std::string> attributes;
+
+    bool has_attribute(std::string_view attribute) const noexcept {
+        return std::ranges::find(attributes, attribute) != attributes.end();
+    }
+
+    /// Eligible for the overnight session (8 PM to 4 AM ET).
+    bool overnight_tradable() const noexcept { return has_attribute("overnight_tradable"); }
+
+    /// Overnight-eligible but halted, e.g. around a corporate action.
+    bool overnight_halted() const noexcept { return has_attribute("overnight_halted"); }
 };
 
 inline void from_json(const json &j, asset &a) {
@@ -62,7 +75,7 @@ struct asset_query {
     std::optional<alpaca::asset_status> status;
     std::optional<alpaca::asset_class> asset_class;
     std::optional<alpaca::asset_exchange> exchange;
-    /// Filters to assets carrying every listed attribute.
+    /// Matches assets carrying any listed attribute, e.g. {"overnight_tradable"}.
     std::vector<std::string> attributes;
 
     query_builder build() const {

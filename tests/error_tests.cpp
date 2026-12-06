@@ -334,6 +334,76 @@ TEST(Credentials, InteriorWhitespaceIsPreserved) {
     EXPECT_EQ(credentials::from_env().oauth_token, "a b");
 }
 
+TEST(Credentials, DefaultNamesAreTheOfficialOnes) {
+    const env_var_names names;
+    EXPECT_EQ(names.key_id, "APCA_API_KEY_ID");
+    EXPECT_EQ(names.secret_key, "APCA_API_SECRET_KEY");
+    EXPECT_EQ(names.oauth_token, "APCA_API_OAUTH_TOKEN");
+    EXPECT_EQ(paper_env_var_names.key_id, "APCA_PAPER_API_KEY_ID");
+    EXPECT_EQ(paper_env_var_names.secret_key, "APCA_PAPER_API_SECRET_KEY");
+    EXPECT_EQ(paper_env_var_names.oauth_token, "APCA_PAPER_API_OAUTH_TOKEN");
+}
+
+TEST(Credentials, CustomNamesAreReadInsteadOfTheDefaults) {
+    const scoped_env live_key("APCA_API_KEY_ID", "AKLIVE");
+    const scoped_env live_secret("APCA_API_SECRET_KEY", "live-secret");
+    const scoped_env my_key("ALPACA_CPP_TEST_KEY", "AKCUSTOM");
+    const scoped_env my_secret("ALPACA_CPP_TEST_SECRET", "custom-secret");
+
+    const auto creds = credentials::from_env({"ALPACA_CPP_TEST_KEY", "ALPACA_CPP_TEST_SECRET"});
+    EXPECT_EQ(creds.api_key_id, "AKCUSTOM");
+    EXPECT_EQ(creds.api_secret_key, "custom-secret");
+
+    // Custom names leave the defaults alone.
+    EXPECT_EQ(credentials::from_env().api_key_id, "AKLIVE");
+}
+
+TEST(Credentials, UnsetCustomNamesDoNotFallBackToTheDefaults) {
+    // Asking for specific names means exactly those; silently reading APCA_* instead could
+    // point a client at the wrong account.
+    const scoped_env live_key("APCA_API_KEY_ID", "AKLIVE");
+    const scoped_env live_secret("APCA_API_SECRET_KEY", "live-secret");
+    const scoped_env my_key("ALPACA_CPP_TEST_KEY", nullptr);
+    const scoped_env my_secret("ALPACA_CPP_TEST_SECRET", nullptr);
+    const scoped_env token("APCA_API_OAUTH_TOKEN", nullptr);
+
+    EXPECT_TRUE(credentials::from_env({"ALPACA_CPP_TEST_KEY", "ALPACA_CPP_TEST_SECRET"}).empty());
+}
+
+TEST(Credentials, EmptyNameIsNeverRead) {
+    const scoped_env key("APCA_API_KEY_ID", "AKLIVE");
+    const scoped_env secret("APCA_API_SECRET_KEY", "live-secret");
+    const scoped_env token("APCA_API_OAUTH_TOKEN", "tok");
+
+    const auto creds = credentials::from_env({.oauth_token = ""});
+    EXPECT_EQ(creds.api_key_id, "AKLIVE");
+    EXPECT_TRUE(creds.oauth_token.empty());
+    EXPECT_FALSE(creds.uses_oauth());
+    EXPECT_TRUE(get_env("").empty());
+}
+
+TEST(Credentials, EmptyListPicksTheEnvironmentOverload) {
+    // `from_env({})` is an empty braced list, which binds to `environment` rather than to the
+    // default `env_var_names`. Pin the behaviour so the doc note in auth.hpp stays true.
+    const scoped_env key("APCA_API_KEY_ID", "AKLIVE");
+    const scoped_env secret("APCA_API_SECRET_KEY", "live-secret");
+
+    EXPECT_EQ(credentials::from_env().api_key_id, "AKLIVE");
+    EXPECT_EQ(credentials::from_env(env_var_names{}).api_key_id, "AKLIVE");
+    EXPECT_EQ(credentials::from_env({}).api_key_id,
+              credentials::from_env(environment::paper).api_key_id);
+}
+
+TEST(Credentials, NullaryFromEnvKeepsItsSignature) {
+    // Regression: folding the names into a defaulted parameter changed from_env()'s type,
+    // breaking callers that bind it as `credentials (*)()`. It stays its own overload.
+    const scoped_env key("APCA_API_KEY_ID", "AKLIVE");
+    const scoped_env secret("APCA_API_SECRET_KEY", "live-secret");
+
+    credentials (*const read_defaults)() = &credentials::from_env;
+    EXPECT_EQ(read_defaults().api_key_id, "AKLIVE");
+}
+
 TEST(Credentials, ClientsResolveTheirEnvironmentsCredentials) {
     const scoped_env live_key("APCA_API_KEY_ID", "AKLIVE");
     const scoped_env live_secret("APCA_API_SECRET_KEY", "live-secret");

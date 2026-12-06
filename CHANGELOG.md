@@ -6,6 +6,42 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - unreleased
+
+Adds overnight (23/5) trading: per-market calendars and clocks with every session bound, and
+the asset flags that say whether a symbol trades overnight. `env_var_names` also lets
+credentials come from variables you name.
+
+### Added
+
+- `env_var_names` lets `credentials::from_env` read keys from variables you name, e.g.
+  `from_env({"MY_KEY", "MY_SECRET"})`. Fields you leave out keep the `APCA_*` names, so
+  existing setups are unaffected. A field you do name is read from that variable and nowhere
+  else. `paper_env_var_names` holds the paper pair.
+- Overnight (23/5) support, documented in the README. The order and feed paths already
+  carried it: overnight orders are limit orders with `extended_hours`, and
+  `data_feed::boats` / `overnight` already existed.
+  - `asset::overnight_tradable()`, `overnight_halted()` and `has_attribute()`, reading the
+    flags Alpaca sends in `attributes`.
+  - `get_market_clocks` (`GET /v3/clock`) and `get_market_calendar`
+    (`GET /v3/calendar/{market}`) on both trading clients. The clock reports the session as
+    `market_phase` (closed, overnight, pre, core, lunch, post) and the calendar gives every
+    session bound, overnight included. v2 `get_clock().is_open` still means regular hours.
+  - `calendar_day::session_open` / `session_close` (plus `_ns`): the extended-hours window
+    the v2 calendar was already sending.
+
+### Changed
+
+- `time_of_day_to_nanoseconds` also accepts compact `HHMM`.
+- `get_env("")` returns empty without touching the environment.
+
+### Fixed
+
+- `time_of_day_to_nanoseconds` rejects out of range clock fields; `"0960"` no longer parses
+  as 10:00.
+- `asset_query::attributes` doc said assets must carry every listed attribute. Alpaca
+  matches any of them.
+
 ## [0.2.0] - 2026-10-17
 
 Adds the option data streams as a second library, `alpaca-options-streaming-cpp`, and moves
@@ -202,6 +238,7 @@ JSON websocket stream. Every client comes in blocking and coroutine form
 - Four examples: `trading_overview`, `place_and_cancel_order`, `market_data_overview` and
   `stream_market_data`.
 
-[Unreleased]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/SlickQuant/alpaca-cpp/releases/tag/v0.1.0

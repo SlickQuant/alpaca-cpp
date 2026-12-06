@@ -159,6 +159,16 @@ ALPACA_DEFINE_ENUM(contract_type, ALPACA_CONTRACT_TYPE)
     X(N, european, "european")
 ALPACA_DEFINE_ENUM(contract_style, ALPACA_CONTRACT_STYLE)
 
+/// Trading session a market is in, from `GET /v3/clock`. `core` is regular hours.
+#define ALPACA_MARKET_PHASE(X, N)       \
+    X(N, closed,    "closed")           \
+    X(N, overnight, "overnight")        \
+    X(N, pre,       "pre")              \
+    X(N, core,      "core")             \
+    X(N, lunch,     "lunch")            \
+    X(N, post,      "post")
+ALPACA_DEFINE_ENUM(market_phase, ALPACA_MARKET_PHASE)
+
 /// Market data source. `iex` is the only feed available without a data subscription.
 #define ALPACA_DATA_FEED(X, N)              \
     X(N, iex,         "iex")                \

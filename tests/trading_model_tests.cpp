@@ -469,6 +469,35 @@ TEST(AssetQuery, BuildsFilters) {
     EXPECT_EQ(q.build().str(), "?status=active&asset_class=us_equity&attributes=options_enabled");
 }
 
+TEST(AssetModel, ReadsOvernightFlagsFromAttributes) {
+    // Alpaca puts the 24/5 flags in the attributes array, not as top-level booleans.
+    const json j = json::parse(R"({
+        "symbol": "AAPL",
+        "class": "us_equity",
+        "attributes": ["has_options", "fractional_eh_enabled", "overnight_tradable"]
+    })");
+
+    asset a;
+    from_json(j, a);
+
+    EXPECT_TRUE(a.overnight_tradable());
+    EXPECT_FALSE(a.overnight_halted());
+    EXPECT_TRUE(a.has_attribute("has_options"));
+    EXPECT_FALSE(a.has_attribute("overnight"));
+
+    a.attributes.push_back("overnight_halted");
+    EXPECT_TRUE(a.overnight_halted());
+
+    EXPECT_FALSE(asset{}.overnight_tradable());
+}
+
+TEST(AssetQuery, FiltersOnOvernightTradable) {
+    asset_query q;
+    q.attributes = {"overnight_tradable"};
+
+    EXPECT_EQ(q.build().str(), "?attributes=overnight_tradable");
+}
+
 // ---------------------------------------------------------------------------
 // Calendar and clock
 // ---------------------------------------------------------------------------
@@ -490,6 +519,40 @@ TEST(CalendarModel, KeepsRawStringsAndDerivesNanoseconds) {
     EXPECT_EQ(c.date_ns, to_nanoseconds("2024-01-03"));
     EXPECT_EQ(c.open_ns, (9 * 3600 + 30 * 60) * 1'000'000'000ull);
     EXPECT_EQ(c.close_ns, 16ull * 3600 * 1'000'000'000ull);
+}
+
+TEST(CalendarModel, ParsesCompactSessionWindow) {
+    // session_open / session_close come as HHMM with no colon, unlike open / close.
+    const json j = json::parse(R"({
+        "date": "2025-01-02",
+        "open": "09:30",
+        "close": "16:00",
+        "session_open": "0400",
+        "session_close": "2000",
+        "settlement_date": "2025-01-03"
+    })");
+
+    calendar_day c;
+    from_json(j, c);
+
+    EXPECT_EQ(c.session_open, "0400");
+    EXPECT_EQ(c.session_close, "2000");
+    EXPECT_EQ(c.session_open_ns, 4ull * 3600 * 1'000'000'000ull);
+    EXPECT_EQ(c.session_close_ns, 20ull * 3600 * 1'000'000'000ull);
+}
+
+TEST(CalendarModel, NewFieldsDoNotShiftPositionalInitialization) {
+    // Regression: session_open / session_close were first inserted before settlement_date,
+    // so a pre-existing `{date, open, close, settlement}` initializer silently put the
+    // settlement date into session_open, and one with timestamps stopped compiling.
+    const calendar_day c{"2024-01-03", "09:30", "16:00", "2024-01-05", 1, 2, 3};
+
+    EXPECT_EQ(c.settlement_date, "2024-01-05");
+    EXPECT_EQ(c.date_ns, 1ull);
+    EXPECT_EQ(c.open_ns, 2ull);
+    EXPECT_EQ(c.close_ns, 3ull);
+    EXPECT_TRUE(c.session_open.empty());
+    EXPECT_TRUE(c.session_close.empty());
 }
 
 TEST(CalendarModel, HandlesHalfDayClose) {
@@ -514,6 +577,97 @@ TEST(ClockModel, Parses) {
     EXPECT_TRUE(c.is_open);
     EXPECT_EQ(c.timestamp, to_nanoseconds("2024-01-03T19:30:00Z"));
     EXPECT_EQ(c.next_close, to_nanoseconds("2024-01-03T21:00:00Z"));
+}
+
+TEST(MarketCalendarModel, ParsesEverySessionBound) {
+    // Shape from the v3 calendar reference.
+    const json j = json::parse(R"({
+        "market": {"acronym": "NYSE", "mic": "XNYS", "name": "New York Stock Exchange",
+                   "timezone": "America/New_York"},
+        "calendar": [{
+            "date": "2025-01-02",
+            "overnight_start": "2025-01-01T21:00:00-05:00",
+            "overnight_end": "2025-01-02T04:00:00-05:00",
+            "pre_start": "2025-01-02T04:00:00-05:00",
+            "pre_end": "2025-01-02T09:30:00-05:00",
+            "core_start": "2025-01-02T09:30:00-05:00",
+            "core_end": "2025-01-02T16:00:00-05:00",
+            "post_start": "2025-01-02T16:00:00-05:00",
+            "post_end": "2025-01-02T20:00:00-05:00",
+            "settlement_date": "2025-01-03"
+        }]
+    })");
+
+    market_calendar m;
+    from_json(j, m);
+
+    EXPECT_EQ(m.market.acronym, "NYSE");
+    EXPECT_EQ(m.market.mic, "XNYS");
+    EXPECT_EQ(m.market.timezone, "America/New_York");
+    EXPECT_TRUE(m.market.bic.empty());
+    ASSERT_EQ(m.calendar.size(), 1u);
+
+    const auto &d = m.calendar.front();
+    EXPECT_EQ(d.date, "2025-01-02");
+    EXPECT_EQ(d.settlement_date, "2025-01-03");
+    EXPECT_EQ(d.date_ns, to_nanoseconds("2025-01-02"));
+    // The overnight session that trades as Jan 2 opens on the evening of Jan 1.
+    EXPECT_EQ(d.overnight_start, to_nanoseconds("2025-01-02T02:00:00Z"));
+    EXPECT_EQ(d.overnight_end, to_nanoseconds("2025-01-02T09:00:00Z"));
+    EXPECT_EQ(d.core_start, to_nanoseconds("2025-01-02T14:30:00Z"));
+    EXPECT_EQ(d.core_end, to_nanoseconds("2025-01-02T21:00:00Z"));
+    EXPECT_EQ(d.post_end, to_nanoseconds("2025-01-03T01:00:00Z"));
+    // US markets have no lunch break.
+    EXPECT_EQ(d.lunch_start, 0ull);
+    EXPECT_EQ(d.lunch_end, 0ull);
+}
+
+TEST(MarketClockModel, ParsesPhase) {
+    const json j = json::parse(R"({
+        "market": {"acronym": "BOATS", "name": "Blue Ocean ATS", "timezone": "America/New_York"},
+        "timestamp": "2025-01-02T22:15:00-05:00",
+        "is_market_day": true,
+        "next_market_open": "2025-01-03T09:30:00-05:00",
+        "next_market_close": "2025-01-03T16:00:00-05:00",
+        "phase": "overnight",
+        "phase_until": "2025-01-03T04:00:00-05:00"
+    })");
+
+    market_session_clock c;
+    from_json(j, c);
+
+    EXPECT_EQ(c.market.acronym, "BOATS");
+    EXPECT_EQ(c.phase, market_phase::overnight);
+    EXPECT_TRUE(c.is_market_day);
+    EXPECT_EQ(c.timestamp, to_nanoseconds("2025-01-03T03:15:00Z"));
+    EXPECT_EQ(c.phase_until, to_nanoseconds("2025-01-03T09:00:00Z"));
+    EXPECT_EQ(c.next_market_open, to_nanoseconds("2025-01-03T14:30:00Z"));
+}
+
+TEST(MarketClockModel, UnknownPhaseMapsToUnknown) {
+    market_session_clock c;
+    from_json(json::parse(R"({"phase": "auction"})"), c);
+    EXPECT_EQ(c.phase, market_phase::unknown);
+
+    for (auto p : {market_phase::closed, market_phase::overnight, market_phase::pre,
+                   market_phase::core, market_phase::lunch, market_phase::post}) {
+        EXPECT_EQ(to_market_phase(to_string_view(p)), p);
+    }
+}
+
+TEST(MarketClockQuery, JoinsMarkets) {
+    market_clock_query q;
+    q.markets = {"NYSE", "BOATS"};
+
+    EXPECT_EQ(q.build().str(), "?markets=NYSE%2CBOATS");
+}
+
+TEST(MarketCalendarQuery, BuildsRange) {
+    market_calendar_query q;
+    q.start = "2025-01-02";
+    q.end = "2025-01-10";
+
+    EXPECT_EQ(q.build().str(), "?start=2025-01-02&end=2025-01-10");
 }
 
 // ---------------------------------------------------------------------------

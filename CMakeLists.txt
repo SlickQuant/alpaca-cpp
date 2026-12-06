@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 project(alpaca-cpp
-    VERSION 0.2.0
+    VERSION 0.3.0
     LANGUAGES CXX)
 
 # Each package can be built independently so it can be shipped as its own vcpkg port.

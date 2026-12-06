@@ -11,21 +11,22 @@
 namespace alpaca {
 
 credentials credentials::from_env() {
+    return from_env(env_var_names{});
+}
+
+credentials credentials::from_env(const env_var_names &names) {
     credentials c;
-    c.api_key_id = get_env("APCA_API_KEY_ID");
-    c.api_secret_key = get_env("APCA_API_SECRET_KEY");
-    c.oauth_token = get_env("APCA_API_OAUTH_TOKEN");
+    c.api_key_id = get_env(names.key_id);
+    c.api_secret_key = get_env(names.secret_key);
+    c.oauth_token = get_env(names.oauth_token);
     return c;
 }
 
 credentials credentials::from_env(environment env) {
     if (env == environment::paper) {
-        credentials paper;
-        paper.api_key_id = get_env("APCA_PAPER_API_KEY_ID");
-        paper.api_secret_key = get_env("APCA_PAPER_API_SECRET_KEY");
-        paper.oauth_token = get_env("APCA_PAPER_API_OAUTH_TOKEN");
         // Only use the paper pair when it is actually configured; otherwise fall back so
         // a single-account setup keeps working with just the unprefixed variables.
+        auto paper = from_env(paper_env_var_names);
         if (!paper.empty()) {
             return paper;
         }

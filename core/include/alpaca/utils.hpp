@@ -24,7 +24,7 @@ using json = nlohmann::json;
 // Environment
 // ---------------------------------------------------------------------------
 
-/// Reads an environment variable, returning an empty string when unset.
+/// Reads an environment variable, returning an empty string when unset or `name` is empty.
 std::string get_env(std::string_view name);
 
 // ---------------------------------------------------------------------------
@@ -50,7 +50,7 @@ uint64_t to_milliseconds(std::string_view iso);
 /// Parses a bare `YYYY-MM-DD` calendar date to nanoseconds since the Unix epoch (UTC midnight).
 uint64_t date_to_nanoseconds(std::string_view yyyy_mm_dd);
 
-/// Parses a bare `HH:MM` clock time to nanoseconds since midnight.
+/// Parses a bare `HH:MM[:SS]` or compact `HHMM` clock time to nanoseconds since midnight.
 uint64_t time_of_day_to_nanoseconds(std::string_view hh_mm);
 
 /// Formats nanoseconds since the Unix epoch as `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`.

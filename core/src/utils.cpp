@@ -82,6 +82,9 @@ std::string trim(std::string value) {
 }   // namespace
 
 std::string get_env(std::string_view name) {
+    if (name.empty()) {
+        return {};
+    }
     const std::string key(name);
 #ifdef _MSC_VER
     char *buffer = nullptr;
@@ -190,12 +193,24 @@ uint64_t date_to_nanoseconds(std::string_view yyyy_mm_dd) {
 
 uint64_t time_of_day_to_nanoseconds(std::string_view hh_mm) {
     uint32_t hour = 0, minute = 0, second = 0;
-    if (!read_digits(hh_mm, 0, 2, hour) || hh_mm.size() < 5 || hh_mm[2] != ':' ||
-        !read_digits(hh_mm, 3, 2, minute)) {
+    if (!read_digits(hh_mm, 0, 2, hour) || hh_mm.size() < 4) {
         return 0;
     }
-    if (hh_mm.size() >= 8 && hh_mm[5] == ':') {
+    if (hh_mm[2] != ':') {
+        // Compact HHMM, as in the v2 calendar's session_open / session_close.
+        if (hh_mm.size() != 4 || !read_digits(hh_mm, 2, 2, minute)) {
+            return 0;
+        }
+    }
+    else if (hh_mm.size() < 5 || !read_digits(hh_mm, 3, 2, minute)) {
+        return 0;
+    }
+    else if (hh_mm.size() >= 8 && hh_mm[5] == ':') {
         read_digits(hh_mm, 6, 2, second);
+    }
+    // Reject out of range fields. Folding them in turns a typo like "0960" into 10:00.
+    if (hour > 23 || minute > 59 || second > 59) {
+        return 0;
     }
     return (static_cast<uint64_t>(hour) * 3600 + static_cast<uint64_t>(minute) * 60 + second) * nanos_per_second;
 }

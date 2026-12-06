@@ -235,6 +235,20 @@ market_clock trading_client::get_clock() const {
     return to_model<market_clock>(ctx_.get("/v2/clock"));
 }
 
+std::vector<market_session_clock> trading_client::get_market_clocks(const market_clock_query &query) const {
+    // /v3/clock answers {"clocks": [...]} in one shot, not as pages. append_page reads that
+    // key and leaves the vector empty if the shape ever changes.
+    std::vector<market_session_clock> clocks;
+    append_page(ctx_.get("/v3/clock", query.build()), "clocks", clocks);
+    return clocks;
+}
+
+market_calendar trading_client::get_market_calendar(std::string_view market,
+                                                    const market_calendar_query &query) const {
+    return to_model<market_calendar>(
+        ctx_.get(std::format("/v3/calendar/{}", url_encode(market)), query.build()));
+}
+
 // ---------------------------------------------------------------------------
 // Crypto funding
 // ---------------------------------------------------------------------------

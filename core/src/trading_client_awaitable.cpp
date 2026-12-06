@@ -262,6 +262,20 @@ asio::awaitable<market_clock> trading_client_awaitable::get_clock() const {
     co_return to_model<market_clock>(co_await ctx_.async_get("/v2/clock"));
 }
 
+asio::awaitable<std::vector<market_session_clock>> trading_client_awaitable::get_market_clocks(
+        market_clock_query query) const {
+    // Same one-shot {"clocks": [...]} shape as the sync client.
+    std::vector<market_session_clock> clocks;
+    append_page(co_await ctx_.async_get("/v3/clock", query.build()), "clocks", clocks);
+    co_return clocks;
+}
+
+asio::awaitable<market_calendar> trading_client_awaitable::get_market_calendar(
+        std::string market, market_calendar_query query) const {
+    co_return to_model<market_calendar>(co_await ctx_.async_get(
+        std::format("/v3/calendar/{}", url_encode(market)), query.build()));
+}
+
 // ---------------------------------------------------------------------------
 // Crypto funding
 // ---------------------------------------------------------------------------

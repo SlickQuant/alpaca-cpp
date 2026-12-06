@@ -129,6 +129,11 @@ public:
 
     asio::awaitable<std::vector<calendar_day>> get_calendar(calendar_query query = {}) const;
     asio::awaitable<market_clock> get_clock() const;
+    /// `GET /v3/clock`. See `trading_client::get_market_clocks`.
+    asio::awaitable<std::vector<market_session_clock>> get_market_clocks(market_clock_query query = {}) const;
+    /// `GET /v3/calendar/{market}`. See `trading_client::get_market_calendar`.
+    asio::awaitable<market_calendar> get_market_calendar(std::string market,
+                                                         market_calendar_query query = {}) const;
 
     // --- crypto funding ----------------------------------------------------
 

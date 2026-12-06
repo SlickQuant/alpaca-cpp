@@ -15,6 +15,22 @@ namespace alpaca {
 
 using header_list = std::vector<std::pair<std::string, std::string>>;
 
+/// Environment variable names `credentials::from_env` reads. The defaults are the names the
+/// official SDKs use; override any of them to read your own, e.g. `{"MY_KEY", "MY_SECRET"}`.
+/// An empty name is never read, so `.oauth_token = ""` skips the token lookup.
+///
+/// An empty braced list binds to the `environment` overload, so `from_env({})` means paper
+/// with fallback. `from_env()` is the one that uses these defaults.
+struct env_var_names {
+    std::string_view key_id = "APCA_API_KEY_ID";
+    std::string_view secret_key = "APCA_API_SECRET_KEY";
+    std::string_view oauth_token = "APCA_API_OAUTH_TOKEN";
+};
+
+/// The pair `from_env(environment::paper)` tries before falling back to `env_var_names{}`.
+inline constexpr env_var_names paper_env_var_names{
+    "APCA_PAPER_API_KEY_ID", "APCA_PAPER_API_SECRET_KEY", "APCA_PAPER_API_OAUTH_TOKEN"};
+
 /// Alpaca API credentials.
 ///
 /// Alpaca accepts three authentication schemes and the right one depends on the API:
@@ -40,13 +56,20 @@ struct credentials {
     /// `APCA_API_OAUTH_TOKEN`. These are the same names the official SDKs use.
     static credentials from_env();
 
-    /// Environment-aware variant.
+    /// Builds credentials from the named variables. A named variable that is unset stays empty;
+    /// there is no per-name `APCA_*` fallback. Fields left out of `names` keep their defaults, so
+    /// `from_env({"MY_KEY", "MY_SECRET"})` still reads `APCA_API_OAUTH_TOKEN`, and a token
+    /// there wins over the keys; pass `.oauth_token = ""` to skip it. An empty result handed
+    /// to a client is resolved from the default names (see `resolve`), so check `empty()`.
+    static credentials from_env(const env_var_names &names);
+
+    /// Environment-aware variant, using the default names.
     ///
     /// Paper and live keys are not interchangeable — a live key (`AK...`) is rejected by
     /// `paper-api.alpaca.markets` with HTTP 401 — so keeping both in the environment at
     /// once needs two variable pairs. For `environment::paper` this reads
-    /// `APCA_PAPER_API_KEY_ID` / `APCA_PAPER_API_SECRET_KEY`, falling back to the unprefixed
-    /// pair when they are unset. Live and sandbox always read the unprefixed pair.
+    /// `paper_env_var_names` and falls back to `env_var_names{}` when none of the paper
+    /// variables is set. Live and sandbox always read `env_var_names{}`.
     static credentials from_env(environment env);
 
     /// Returns `creds` unchanged when it carries anything, otherwise resolves it from the

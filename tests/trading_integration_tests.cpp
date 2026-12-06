@@ -173,6 +173,38 @@ TEST_F(TradingIntegration, GetCalendar) {
     EXPECT_EQ(days.front().date, "2024-01-02");
     EXPECT_FALSE(days.front().open.empty());
     EXPECT_GT(days.front().close_ns, days.front().open_ns);
+    // The extended-hours window wraps regular hours.
+    EXPECT_LT(days.front().session_open_ns, days.front().open_ns);
+    EXPECT_GT(days.front().session_close_ns, days.front().close_ns);
+}
+
+TEST_F(TradingIntegration, GetMarketClocks) {
+    market_clock_query query;
+    query.markets = {"NYSE", "BOATS"};
+
+    const auto clocks = client_.get_market_clocks(query);
+
+    ASSERT_EQ(clocks.size(), 2u);
+    for (const auto &c : clocks) {
+        EXPECT_FALSE(c.market.acronym.empty());
+        EXPECT_NE(c.phase, market_phase::unknown);
+        EXPECT_GT(c.timestamp, 0ull);
+        EXPECT_GT(c.phase_until, c.timestamp);
+    }
+}
+
+TEST_F(TradingIntegration, GetMarketCalendar) {
+    market_calendar_query query;
+    query.start = "2024-01-02";
+    query.end = "2024-01-10";
+
+    const auto calendar = client_.get_market_calendar("NYSE", query);
+
+    EXPECT_EQ(calendar.market.acronym, "NYSE");
+    ASSERT_FALSE(calendar.calendar.empty());
+    const auto &day = calendar.calendar.front();
+    EXPECT_EQ(day.date, "2024-01-02");
+    EXPECT_GT(day.core_end, day.core_start);
 }
 
 TEST_F(TradingIntegration, GetAccountConfigurations) {
@@ -434,6 +466,19 @@ TEST_F(TradingIntegrationAwaitable, GetClockAndAsset) {
 
     const auto asset = run_awaitable(client.get_asset("AAPL"));
     EXPECT_EQ(asset.symbol, "AAPL");
+}
+
+TEST_F(TradingIntegrationAwaitable, GetMarketClocksAndCalendar) {
+    trading_client_awaitable client;
+
+    const auto clocks = run_awaitable(client.get_market_clocks({.markets = {"NYSE"}}));
+    ASSERT_EQ(clocks.size(), 1u);
+    EXPECT_NE(clocks.front().phase, market_phase::unknown);
+
+    const auto calendar = run_awaitable(
+        client.get_market_calendar("NYSE", {.start = "2024-01-02", .end = "2024-01-10"}));
+    ASSERT_FALSE(calendar.calendar.empty());
+    EXPECT_EQ(calendar.calendar.front().date, "2024-01-02");
 }
 
 TEST_F(TradingIntegrationAwaitable, ErrorsPropagateThroughTheCoroutine) {

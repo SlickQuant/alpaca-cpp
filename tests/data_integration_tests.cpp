@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <format>
 #include <string>
 
@@ -29,6 +30,15 @@ namespace {
 /// A window well in the past, so the data exists and the result is stable over time.
 constexpr const char *window_start = "2024-01-02";
 constexpr const char *window_end = "2024-01-06";
+
+/// `YYYY-MM-DD` for `days` before now. News is the exception to the fixed window: Alpaca
+/// only keeps recent articles (2024 and 2025 came back empty by Dec 2026), so its test reads
+/// a rolling window instead.
+std::string days_ago(int days) {
+    const auto then = std::chrono::system_clock::now() - std::chrono::days(days);
+    return to_date_string(static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(then.time_since_epoch()).count()));
+}
 
 template <typename Awaitable>
 auto run_awaitable(Awaitable &&awaitable) {
@@ -264,8 +274,7 @@ TEST_F(DataIntegration, GetNews) {
     news_query query;
     query.symbols = {"AAPL"};
     query.limit = 10;
-    query.start = window_start;
-    query.end = window_end;
+    query.start = days_ago(30);
 
     const auto page = client_.get_news_page(query);
 

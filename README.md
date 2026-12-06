@@ -177,6 +177,14 @@ Credentials left empty are resolved from the environment for the target environm
 > live client, or vice versa. If you only have one account, export just the unprefixed pair
 > and paper falls back to it.
 
+Keys kept under other names are read with `env_var_names`. Fields you leave out keep their
+`APCA_*` names; a field you name is read from that variable and nowhere else:
+
+```cpp
+auto creds = alpaca::credentials::from_env({"MY_ALPACA_KEY", "MY_ALPACA_SECRET"});
+alpaca::trading_client live(creds, alpaca::environment::live);
+```
+
 An explicitly passed `credentials` always wins over the environment. OAuth bearer tokens
 work anywhere credentials do:
 
@@ -231,6 +239,40 @@ auto spread = client.submit_order(alpaca::order_request::multi_leg({
     {"AAPL240628C00210000", 1, alpaca::order_side::sell, alpaca::position_intent::sell_to_open},
 }, 1));
 ```
+
+### Overnight (23/5) trading
+
+US stocks and ETFs trade overnight from 8 PM to 4 AM ET, Sunday night through Friday
+morning. Starting Dec 6, 2026, Nasdaq, NYSE Arca, Cboe EDGX, MEMX and 24X trade 9 PM to 4 AM,
+and the ATSs (Blue Ocean, Bruce, Moon) are the only venues open from 8 to 9 PM. An overnight
+order is a limit order with `extended_hours` set and a `day` or `gtc` time in force.
+
+```cpp
+auto eligible = client.list_assets({.attributes = {"overnight_tradable"}});
+
+auto aapl = client.get_asset("AAPL");
+if (aapl.overnight_tradable() && !aapl.overnight_halted()) {
+    auto req = alpaca::order_request::limit("AAPL", 1, alpaca::order_side::buy, 187.50);
+    req.extended_hours = true;
+    client.submit_order(req);
+}
+
+// v2 get_clock().is_open only covers regular hours. The v3 clock reports the session.
+auto clocks = client.get_market_clocks({.markets = {"NYSE", "BOATS"}});
+auto boats = std::ranges::find(clocks, "BOATS", [](const auto &c) { return c.market.acronym; });
+bool overnight = boats != clocks.end() && boats->phase == alpaca::market_phase::overnight;
+
+// Every session bound per trading day. overnight_start falls on the evening before.
+auto cal = client.get_market_calendar("NYSE", {.start = "2026-12-07", .end = "2026-12-11"});
+```
+
+Overnight market data, over REST or `stock_data_stream`:
+
+| Feed | What it carries |
+|---|---|
+| `data_feed::sip` | Exchange trades and quotes from 9 PM to 4 AM. Real time on Algo Trader Plus, 15 min delayed on Basic. It carries no ATS data |
+| `data_feed::boats` | Blue Ocean ATS, the venue the overnight session runs on. Live data needs a subscription that covers it |
+| `data_feed::overnight` | Alpaca's own feed, derived from BOATS. Cheaper and less accurate: trades arrive 15 min late and fitted to the spread. It serves only the latest bars, quotes, trades and snapshots, with no history |
 
 ### Market data
 
@@ -488,7 +530,7 @@ slick::net::set_log_handler(
 | Assets | `list_assets`, `get_asset` |
 | Option contracts | `list_option_contracts`, `list_option_contracts_page`, `get_option_contract` |
 | Watchlists | `list_watchlists`, `create_watchlist`, `get_watchlist`, `get_watchlist_by_name`, `update_watchlist`, `update_watchlist_by_name`, `add_asset_to_watchlist`, `add_asset_to_watchlist_by_name`, `remove_asset_from_watchlist`, `delete_watchlist`, `delete_watchlist_by_name` |
-| Calendar | `get_calendar`, `get_clock` |
+| Calendar | `get_calendar`, `get_clock`, `get_market_calendar` (v3), `get_market_clocks` (v3) |
 | Crypto funding | `list_crypto_wallets`, `list_crypto_transfers`, `get_crypto_transfer`, `request_crypto_withdrawal`, `get_crypto_transfer_estimate`, `list_whitelisted_addresses`, `create_whitelisted_address`, `delete_whitelisted_address` |
 | Short locates | `list_locates`, `list_locates_page`, `create_locate`, `get_locate`, `get_locate_quotes` |
 
