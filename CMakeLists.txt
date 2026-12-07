@@ -100,7 +100,7 @@ endfunction()
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(OpenSSL CONFIG REQUIRED)
 
-set(SLICK_NET_MIN_VERSION 4.1.1)
+set(SLICK_NET_MIN_VERSION 4.3.0)
 
 find_package(slick-net ${SLICK_NET_MIN_VERSION} CONFIG QUIET)
 if (NOT slick-net_FOUND)

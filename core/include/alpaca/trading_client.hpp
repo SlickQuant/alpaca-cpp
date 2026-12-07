@@ -56,12 +56,16 @@ public:
     trading_client(credentials creds, std::string base_url, uint32_t requests_per_minute = 200);
 
     std::string_view base_url() const noexcept { return ctx_.base_url(); }
+    /// Throws `config_error`, leaving the client as it was, unless the URL is
+    /// `scheme://host[:port][/path]`.
     void set_base_url(std::string_view url) { ctx_.set_base_url(url); }
 
     environment env() const noexcept { return env_; }
 
     rate_limiter& limiter() noexcept { return ctx_.limiter(); }
     void set_retry_policy(const detail::retry_policy &policy) noexcept { ctx_.set_retry_policy(policy); }
+    /// Keep-alive pool, idle refresh and request timeout. Not thread-safe; see `request_context`.
+    void set_connection_policy(const detail::connection_policy &policy) { ctx_.set_connection_policy(policy); }
 
     const detail::request_context& context() const noexcept { return ctx_; }
 

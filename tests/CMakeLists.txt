@@ -40,21 +40,24 @@ include(GoogleTest)
 # for every visited type, and the build dies on `static_cast<double>` of const char*,
 # string_view and const void*. Probe for the exact combination rather than keying on the
 # compiler id, so the workaround lapses by itself once Clang gains the type or slick-logger
-# fixes the guard upstream.
+# fixes the guard upstream. The probe includes a libc header because glibc 2.41+ typedefs
+# _Float128 for Clang itself; the macro would then rewrite that line into
+# `typedef __float128 __float128` and break every TU that reaches <bits/floatn.h>.
 include(CheckCXXSourceCompiles)
 check_cxx_source_compiles("
+#include <cstdlib>
 #if defined(__SIZEOF_FLOAT128__)
 _Float128 probe{};
 #endif
 int main() { return 0; }
-" ALPACA_FLOAT128_TYPE_OK)
+" ALPACA_FLOAT128_DECLARED)
 
 # Each package gets its own test executable so it stays independently runnable, matching
 # the per-package build options.
 function(alpaca_add_test_target tgt)
     add_executable(${tgt} ${ARGN})
     target_link_libraries(${tgt} PRIVATE slick::net slick::logger GTest::gtest_main)
-    if (NOT ALPACA_FLOAT128_TYPE_OK)
+    if (NOT ALPACA_FLOAT128_DECLARED)
         target_compile_definitions(${tgt} PRIVATE _Float128=__float128)
     endif()
     alpaca_set_target_options(${tgt})
@@ -70,6 +73,7 @@ if (BUILD_ALPACA_CORE)
         utils_tests.cpp
         rate_limiter_tests.cpp
         error_tests.cpp
+        request_context_tests.cpp
         trading_model_tests.cpp
         order_request_tests.cpp
         trading_integration_tests.cpp

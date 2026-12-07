@@ -6,7 +6,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.3.0] - unreleased
+## [0.3.0] - 2026-12-07
 
 Adds overnight (23/5) trading: per-market calendars and clocks with every session bound, and
 the asset flags that say whether a symbol trades overnight. `env_var_names` also lets
@@ -29,11 +29,30 @@ credentials come from variables you name.
     session bound, overnight included. v2 `get_clock().is_open` still means regular hours.
   - `calendar_day::session_open` / `session_close` (plus `_ns`): the extended-hours window
     the v2 calendar was already sending.
+- Keep-alive connections for every REST call, through slick-net's `HttpSession`. Each client
+  pools up to 8 connections, claimed lock-free; when all are busy a request goes out on a
+  one-off connection instead of queueing. A connection idle for 60 s is replaced before
+  reuse, since Alpaca closes them at 75 s. `set_connection_policy` sets the pool size, idle
+  refresh and `request_timeout_ms` (120 s for a whole request, enough for a 64 MiB body at
+  about 4.5 Mbit/s), and a pool size of 0 restores a connection per request. A paper
+  `get_clock` round trip drops from about 170 ms to 35 ms.
+- `api_error::no_response` (0) and `is_no_response()` mark the error thrown when no response
+  arrived.
 
 ### Changed
 
+- **slick-net 4.3.0 is required** (was 4.1.1), by the build and by the installed
+  `alpaca-cppConfig.cmake`. It raises the slick floors to slick-stream-buffer-multiplexer
+  2.2.1, slick-queue 2.5.0 and slick-stream-buffer 2.1.1, so a vcpkg older than that hits the
+  slick-queue `ALIAS` configure error again (README has the fix). The `alpaca` API and
+  behaviour are unchanged. CI's pinned vcpkg moves to a ports commit that has those versions.
 - `time_of_day_to_nanoseconds` also accepts compact `HHMM`.
 - `get_env("")` returns empty without touching the environment.
+- A GET that gets no response is retried, the first time without backoff.
+- A request with no response throws `api_error` with `http_status` 0 and the transport error
+  as its message. It used to report a made-up 500.
+- A base URL with a query, a fragment or no host throws `config_error` from the client
+  constructor and `set_base_url`, leaving the client as it was. It used to fail every request.
 
 ### Fixed
 
@@ -41,6 +60,19 @@ credentials come from variables you name.
   as 10:00.
 - `asset_query::attributes` doc said assets must carry every listed attribute. Alpaca
   matches any of them.
+- An order could be sent twice. slick-net reports a dropped connection as a 500, which was
+  retried like a real one even for a POST that may have reached Alpaca. Only a GET is resent
+  now.
+- On the awaitable clients a request that got no response threw a Boost `system_error`
+  instead of `api_error`, and a GET was not retried.
+- A 429's `Retry-After` now holds the rate limiter for that long, capped at 60 s. Before, it
+  was always 1 s.
+- Responses over 8 MB failed: Beast's default limit applied, and an unfiltered
+  `list_assets()` is about 15 MB. Every request now accepts up to 64 MiB.
+- Tests failed to compile under Clang with glibc 2.41+ (Ubuntu 26.04, now `ubuntu-latest`).
+  The `_Float128` probe included no header, so it never saw glibc's own typedef and kept
+  defining `_Float128=__float128`, which turned that typedef into an error. It now includes
+  `<cstdlib>`.
 
 ## [0.2.0] - 2026-10-17
 

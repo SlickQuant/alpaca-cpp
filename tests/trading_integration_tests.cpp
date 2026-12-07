@@ -14,10 +14,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <format>
+#include <iostream>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/detached.hpp>
@@ -231,6 +234,37 @@ TEST_F(TradingIntegration, ListAssetsWithFilter) {
 
     ASSERT_FALSE(assets.empty());
     EXPECT_EQ(assets.front().asset_class, asset_class::us_equity);
+}
+
+// The unfiltered list is ~15 MB, past Beast's 8 MB default that requests were once held to.
+// The count only shows the list came back unfiltered; it moves with listings and delistings.
+TEST_F(TradingIntegration, ListAllAssets) {
+    const auto assets = client_.list_assets();
+    EXPECT_GT(assets.size(), 5000u);
+}
+
+// Reusing a connection skips DNS, TCP and the TLS handshake, most of a request's latency.
+// Medians of 5, so a stall would have to hit 3 samples of one client to flip the result.
+TEST_F(TradingIntegration, KeepAliveIsFasterThanOneOffConnections) {
+    const auto median_ms = [](const trading_client &client) {
+        client.get_clock();     // warm-up, opens the pooled connection
+        std::vector<double> ms;
+        for (int i = 0; i < 5; ++i) {
+            const auto begin = std::chrono::steady_clock::now();
+            client.get_clock();
+            ms.push_back(std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - begin).count());
+        }
+        std::sort(ms.begin(), ms.end());
+        return ms[ms.size() / 2];
+    };
+
+    trading_client one_off;
+    one_off.set_connection_policy({.keep_alive_connections = 0});
+    const double kept = median_ms(client_);
+    const double cold = median_ms(one_off);
+    std::cout << std::format("get_clock median: keep-alive {:.1f} ms, one-off {:.1f} ms\n", kept, cold);
+    EXPECT_LT(kept, cold);
 }
 
 TEST_F(TradingIntegration, ListPositions) {

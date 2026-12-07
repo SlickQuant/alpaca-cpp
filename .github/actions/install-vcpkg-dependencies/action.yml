@@ -29,19 +29,19 @@ runs:
       env:
         # The ports tree on the runner image is whatever vcpkg the image was built with, and it
         # lags. Mixing those stale slick-* ports with the newer ones slick-net's FetchContent
-        # pulls in put two slick-queue packages (an old vcpkg one and a fetched 2.3.0) into one
+        # pulls in put two slick-queue packages (an old vcpkg one and a fetched newer one) into one
         # build, which fails configure with "cannot create ALIAS target slick::slick-queue
         # because target slick::queue is itself an ALIAS". Pinning one commit keeps every job
         # on a single consistent set; bump it deliberately, together with the floors in the
         # root CMakeLists.txt and tests/CMakeLists.txt.
         #
-        # At this commit (microsoft/vcpkg master, 2026-10-17): slick-queue 2.3.0,
-        # slick-stream-buffer 2.1.0, slick-stream-buffer-multiplexer 2.2.0,
-        # slick-dynamic-buffer 1.0.2, msgpack 9.0.0 — and slick-net 4.0.0 / slick-logger 2.2.1,
-        # which are below this repo's floors (4.1.1 / 2.3.0), so those two are still built
-        # from source through FetchContent. They then find every other slick-* package here
-        # instead of fetching their own copies.
-        VCPKG_COMMIT: bf19794383e8fb95eba5aa553235bc8ec2271688
+        # At this commit (microsoft/vcpkg master, 2026-12-06): slick-queue 2.5.0,
+        # slick-stream-buffer 2.1.1, slick-stream-buffer-multiplexer 2.2.1,
+        # slick-dynamic-buffer 1.0.2, slick-logger 2.4.1, msgpack 9.0.0, and slick-net 4.1.1,
+        # below this repo's 4.3.0 floor, so slick-net is still built from source through
+        # FetchContent. It then finds every other slick-* package here instead of fetching
+        # its own copies.
+        VCPKG_COMMIT: 21a7edb096ded9ffae1d68b8268d4213fb7cc451
         # nlohmann_json and OpenSSL are looked up with find_package(... CONFIG REQUIRED), and
         # apt's libssl-dev ships no OpenSSLConfig.cmake, so vcpkg is required rather than
         # merely convenient. slick-net and slick-logger are listed for their dependency

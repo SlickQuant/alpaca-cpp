@@ -60,6 +60,14 @@ TEST(ApiError, FallsBackToReasonForNonJsonBody) {
     }
 }
 
+TEST(ApiError, NoResponseIsNamedAndNotRetryable) {
+    const api_error none(api_error::no_response, 0, "HTTP request timed out", {});
+    EXPECT_TRUE(none.is_no_response());
+    EXPECT_FALSE(none.is_retryable());
+    EXPECT_EQ(none.http_status, 0u);
+    EXPECT_FALSE(api_error(503, 0, "busy", {}).is_no_response());
+}
+
 TEST(ApiError, FallsBackToBodyWhenReasonIsEmpty) {
     try {
         detail::throw_api_error(500, "", "internal failure");

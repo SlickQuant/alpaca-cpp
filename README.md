@@ -43,7 +43,7 @@ exactly the ones it needs.
 
 - C++20 compiler (MSVC 2022, GCC 11+, Clang 14+)
 - CMake 3.21+
-- [slick-net](https://github.com/SlickQuant/slick-net) 4.1.1 or a later 4.x, nlohmann/json, OpenSSL
+- [slick-net](https://github.com/SlickQuant/slick-net) 4.3.0 or a later 4.x, nlohmann/json, OpenSSL
 - GTest and [slick-logger](https://github.com/SlickQuant/slick-logger) 2.3.0+ for the test suite only
 - [msgpack-cxx](https://github.com/msgpack/msgpack-c) for `alpaca-options-streaming-cpp` only
 
@@ -57,8 +57,8 @@ vcpkg install nlohmann-json openssl slick-net slick-logger msgpack
 Each is looked up with `find_package(... CONFIG)` first. slick-net, slick-logger and GTest
 fall back to `FetchContent` when not found, so the build still works without vcpkg — it
 just clones and builds them from source instead. The same happens when your vcpkg's slick-net
-or slick-logger is older than the minimum above, which is the case for vcpkg's ports as of
-October 2026 (slick-net 4.0.0, slick-logger 2.2.1); their dependencies still come from vcpkg.
+or slick-logger is older than the minimum above, which is the case for vcpkg's slick-net as of
+December 2026 (4.1.1); its dependencies still come from vcpkg.
 
 msgpack-cxx is needed only by the options-streaming library, which is built by default;
 `-DBUILD_ALPACA_OPTIONS_STREAMING=OFF` takes it out of the build. It is header-only and used
@@ -69,11 +69,11 @@ be installed alongside `msgpack`.
 
 > **`cannot create ALIAS target "slick::slick-queue"` at configure time** means two copies
 > of slick-queue ended up in one build. It happens when your vcpkg ports tree predates
-> slick-stream-buffer-multiplexer 2.2.0: slick-net then fetches the multiplexer and the
-> slick-queue 2.3.0 it needs from source, and slick-net's own unversioned
+> slick-stream-buffer-multiplexer 2.2.1: slick-net then fetches the multiplexer and the
+> slick-queue 2.5.0 it needs from source, and slick-net's own unversioned
 > `find_package(slick-queue)` loads vcpkg's older slick-queue as well. Update vcpkg
 > (`git pull` in the vcpkg root, then `vcpkg upgrade --no-dry-run`) so it provides
-> slick-queue 2.3.0, slick-stream-buffer 2.1.0 and slick-stream-buffer-multiplexer 2.2.0.
+> slick-queue 2.5.0, slick-stream-buffer 2.1.1 and slick-stream-buffer-multiplexer 2.2.1.
 > Or keep your vcpkg and add
 > `-DCMAKE_DISABLE_FIND_PACKAGE_slick-queue=ON -DCMAKE_DISABLE_FIND_PACKAGE_slick-stream-buffer=ON`
 > to the configure line, which builds those two from source as well. CI avoids it by pinning
@@ -195,7 +195,10 @@ alpaca::trading_client client(alpaca::credentials::from_oauth_token(token));
 ### Errors are raised, never swallowed
 
 Every method throws `alpaca::api_error` on a non-2xx response, so an empty result always
-means "the account really has none of these" and never "the request failed":
+means "the account really has none of these" and never "the request failed". A request that
+got no response at all (connection dropped, timed out) throws one too, with
+`is_no_response()` true (`http_status` is `api_error::no_response`, 0) and the transport error
+as its message. A base URL no request could be sent to throws `config_error` when it is set.
 
 ```cpp
 try {
@@ -489,13 +492,37 @@ if (order.limit_price) { use(*order.limit_price); }
 
 Each client carries a lock-free GCRA token bucket (200 requests/minute by default, matching
 the free plan). Admission is a compare-exchange on a single atomic word, so concurrent
-callers never serialise on a mutex. A server-side 429 is honoured automatically, and
-retryable failures (429, 5xx) are retried with exponential backoff.
+callers never serialise on a mutex. A server-side 429 holds the limiter for its
+`Retry-After` (capped at 60 s). 429 and 5xx are retried with exponential backoff. A GET that
+got no response at all is retried too, the first time at once. Anything else that got no
+response throws `api_error` with `is_no_response()` set and is never resent, since an order
+may have reached Alpaca before the connection dropped.
 
 ```cpp
 client.limiter().set_rate(1000);              // paid plan
 client.set_retry_policy({.max_attempts = 5}); // or {1, 0, 0} to disable retrying
 ```
+
+### Keep-alive connections
+
+Each client keeps up to 8 connections open and reuses them, which skips DNS, TCP and the TLS
+handshake. A paper `get_clock` round trip drops from about 170 ms to 35 ms. A request takes an
+idle connection with one compare-exchange; when all 8 are busy it goes out on a one-off
+connection rather than waiting. One-off connections are not capped, so 50 concurrent callers
+open up to 42 of them; size the pool to your concurrency. Alpaca closes idle connections after
+75 s, so one idle for 60 s is replaced before its next request.
+
+```cpp
+client.set_connection_policy({.keep_alive_connections = 4, .idle_refresh_ms = 30'000});
+client.set_connection_policy({.keep_alive_connections = 0}); // a new connection per request
+```
+
+Responses up to 64 MiB are accepted, so an unfiltered `list_assets()` (about 15 MB) comes
+through. Beast's own default is 8 MB. Each request must finish within `request_timeout_ms`
+(120 s by default), which covers the connect and the whole response.
+
+Socket I/O and TLS for every client run on slick-net's one I/O thread, while JSON parsing
+stays on the calling thread. At Alpaca's rate limits that thread is far from busy.
 
 ### Logging
 
