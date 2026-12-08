@@ -43,7 +43,7 @@ exactly the ones it needs.
 
 - C++20 compiler (MSVC 2022, GCC 11+, Clang 14+)
 - CMake 3.21+
-- [slick-net](https://github.com/SlickQuant/slick-net) 4.3.0 or a later 4.x, nlohmann/json, OpenSSL
+- [slick-net](https://github.com/SlickQuant/slick-net) 4.3.1 or a later 4.x, nlohmann/json, OpenSSL
 - GTest and [slick-logger](https://github.com/SlickQuant/slick-logger) 2.3.0+ for the test suite only
 - [msgpack-cxx](https://github.com/msgpack/msgpack-c) for `alpaca-options-streaming-cpp` only
 

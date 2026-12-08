@@ -38,7 +38,7 @@ runs:
         # At this commit (microsoft/vcpkg master, 2026-12-06): slick-queue 2.5.0,
         # slick-stream-buffer 2.1.1, slick-stream-buffer-multiplexer 2.2.1,
         # slick-dynamic-buffer 1.0.2, slick-logger 2.4.1, msgpack 9.0.0, and slick-net 4.1.1,
-        # below this repo's 4.3.0 floor, so slick-net is still built from source through
+        # below this repo's 4.3.1 floor, so slick-net is still built from source through
         # FetchContent. It then finds every other slick-* package here instead of fetching
         # its own copies.
         VCPKG_COMMIT: 21a7edb096ded9ffae1d68b8268d4213fb7cc451

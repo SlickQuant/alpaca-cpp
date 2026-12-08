@@ -41,11 +41,12 @@ credentials come from variables you name.
 
 ### Changed
 
-- **slick-net 4.3.0 is required** (was 4.1.1), by the build and by the installed
-  `alpaca-cppConfig.cmake`. It raises the slick floors to slick-stream-buffer-multiplexer
-  2.2.1, slick-queue 2.5.0 and slick-stream-buffer 2.1.1, so a vcpkg older than that hits the
-  slick-queue `ALIAS` configure error again (README has the fix). The `alpaca` API and
-  behaviour are unchanged. CI's pinned vcpkg moves to a ports commit that has those versions.
+- **slick-net 4.3.1 is required** (was 4.1.1), by the build and by the installed
+  `alpaca-cppConfig.cmake`. 4.3.0 crashes on every request when built by GCC, and 4.3.1
+  raises the slick floors to slick-stream-buffer-multiplexer 2.2.1, slick-queue 2.5.0 and
+  slick-stream-buffer 2.1.1, so a vcpkg older than that hits the slick-queue `ALIAS`
+  configure error again (README has the fix). The `alpaca` API and behaviour are unchanged.
+  CI's pinned vcpkg moves to a ports commit that has those versions.
 - `time_of_day_to_nanoseconds` also accepts compact `HHMM`.
 - `get_env("")` returns empty without touching the environment.
 - A GET that gets no response is retried, the first time without backoff.
