@@ -38,6 +38,8 @@ credentials come from variables you name.
   `get_clock` round trip drops from about 170 ms to 35 ms.
 - `api_error::no_response` (0) and `is_no_response()` mark the error thrown when no response
   arrived.
+- Release archives for macOS on Apple silicon (`macos-arm64`), next to `linux-x64` and
+  `windows-x64`.
 
 ### Changed
 

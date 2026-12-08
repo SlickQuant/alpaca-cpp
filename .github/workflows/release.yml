@@ -93,6 +93,12 @@ jobs:
             # Empty: CMake selects the newest Visual Studio present on the runner.
             generator: ""
             cmake_args: -A x64
+          # Apple silicon only: macos-latest is arm64. The image ships no vcpkg, so the
+          # install action clones the pinned commit.
+          - label: macos-arm64
+            os: macos-latest
+            triplet: arm64-osx
+            generator: Ninja
 
     steps:
       - uses: actions/checkout@v4
@@ -100,8 +106,13 @@ jobs:
           ref: ${{ needs.verify.outputs.tag }}
 
       - name: Install Ninja
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        if: matrix.generator == 'Ninja'
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            brew install ninja
+          else
+            sudo apt-get update && sudo apt-get install -y ninja-build
+          fi
 
       - name: Install dependencies
         uses: ./.github/actions/install-vcpkg-dependencies
