@@ -141,6 +141,55 @@ inline void from_json(const json &j, order &o) {
     }
 }
 
+/// Writes an order the way the Trading API sends it: every field present, `order_type`
+/// repeating `type`, and `legs` null on a simple order. `ratio_qty` only appears on an mleg leg.
+inline void to_json(json &j, const order &o) {
+    j = json::object();
+    VARIABLE_TO_JSON(j, o, id);
+    VARIABLE_TO_JSON(j, o, client_order_id);
+    VARIABLE_TO_JSON(j, o, symbol);
+    VARIABLE_TO_JSON(j, o, asset_id);
+    ENUM_TO_JSON(j, o, asset_class);
+
+    ENUM_TO_JSON(j, o, side);
+    ENUM_TO_JSON(j, o, type);
+    ENUM_TO_JSON_KEY(j, o, type, "order_type");
+    ENUM_TO_JSON(j, o, order_class);
+    ENUM_TO_JSON(j, o, time_in_force);
+    ENUM_TO_JSON(j, o, status);
+    ENUM_TO_JSON(j, o, position_intent);
+
+    OPTIONAL_DOUBLE_TO_JSON(j, o, qty);
+    OPTIONAL_DOUBLE_TO_JSON(j, o, notional);
+    DOUBLE_TO_JSON(j, o, filled_qty);
+    OPTIONAL_DOUBLE_TO_JSON(j, o, filled_avg_price);
+    OPTIONAL_DOUBLE_TO_JSON(j, o, limit_price);
+    OPTIONAL_DOUBLE_TO_JSON(j, o, stop_price);
+    OPTIONAL_DOUBLE_TO_JSON(j, o, trail_price);
+    OPTIONAL_DOUBLE_TO_JSON(j, o, trail_percent);
+    OPTIONAL_DOUBLE_TO_JSON(j, o, hwm);
+    DOUBLE_TO_JSON_IF_SET(j, o, ratio_qty);
+
+    VARIABLE_TO_JSON(j, o, extended_hours);
+
+    TIMESTAMP_TO_JSON(j, o, created_at);
+    TIMESTAMP_TO_JSON(j, o, updated_at);
+    TIMESTAMP_TO_JSON(j, o, submitted_at);
+    TIMESTAMP_TO_JSON(j, o, filled_at);
+    TIMESTAMP_TO_JSON(j, o, expired_at);
+    TIMESTAMP_TO_JSON(j, o, canceled_at);
+    TIMESTAMP_TO_JSON(j, o, failed_at);
+    TIMESTAMP_TO_JSON(j, o, replaced_at);
+    TIMESTAMP_TO_JSON(j, o, expires_at);
+
+    NULLABLE_STRING_TO_JSON(j, o, replaced_by);
+    NULLABLE_STRING_TO_JSON(j, o, replaces);
+    NULLABLE_STRING_TO_JSON(j, o, subtag);
+    NULLABLE_STRING_TO_JSON(j, o, source);
+
+    j["legs"] = o.legs.empty() ? json(nullptr) : json(o.legs);
+}
+
 // ---------------------------------------------------------------------------
 // Order placement
 // ---------------------------------------------------------------------------
@@ -398,6 +447,63 @@ struct replace_order_request {
     }
 };
 
+// ---------------------------------------------------------------------------
+// Request parsing, for code that serves the API. A field the body leaves out stays unset, an
+// unrecognised enum value reads as `unknown`, and numbers may arrive quoted or not.
+// ---------------------------------------------------------------------------
+
+inline void from_json(const json &j, take_profit_request &r) {
+    DOUBLE_FROM_JSON(j, r, limit_price);
+}
+
+inline void from_json(const json &j, stop_loss_request &r) {
+    DOUBLE_FROM_JSON(j, r, stop_price);
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, limit_price);
+}
+
+inline void from_json(const json &j, order_leg_request &r) {
+    VARIABLE_FROM_JSON(j, r, symbol);
+    DOUBLE_FROM_JSON(j, r, ratio_qty);
+    ENUM_FROM_JSON_WITH(j, r, side, to_order_side);
+    ENUM_FROM_JSON_WITH(j, r, position_intent, to_position_intent);
+}
+
+/// Reads a `POST /v2/orders` body. `time_in_force` reads as `unknown` when absent, rather than
+/// the `day` a caller building a request starts from, so a server can tell it was left out.
+inline void from_json(const json &j, order_request &r) {
+    r.time_in_force = alpaca::time_in_force::unknown;
+    VARIABLE_FROM_JSON(j, r, symbol);
+    ENUM_FROM_JSON_WITH(j, r, side, to_order_side);
+    ENUM_FROM_JSON_WITH(j, r, type, to_order_type);
+    ENUM_FROM_JSON_WITH(j, r, time_in_force, to_time_in_force);
+
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, qty);
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, notional);
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, limit_price);
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, stop_price);
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, trail_price);
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, trail_percent);
+
+    ENUM_FROM_JSON_WITH(j, r, order_class, to_order_class);
+    OPTIONAL_VARIABLE_FROM_JSON(j, r, extended_hours);
+    OPTIONAL_VARIABLE_FROM_JSON(j, r, client_order_id);
+    ENUM_FROM_JSON_WITH(j, r, position_intent, to_position_intent);
+
+    OPTIONAL_VARIABLE_FROM_JSON(j, r, take_profit);
+    OPTIONAL_VARIABLE_FROM_JSON(j, r, stop_loss);
+    VARIABLE_FROM_JSON(j, r, legs);
+}
+
+/// Reads a `PATCH /v2/orders/{order_id}` body.
+inline void from_json(const json &j, replace_order_request &r) {
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, qty);
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, limit_price);
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, stop_price);
+    OPTIONAL_DOUBLE_FROM_JSON(j, r, trail);
+    ENUM_FROM_JSON_WITH(j, r, time_in_force, to_time_in_force);
+    OPTIONAL_VARIABLE_FROM_JSON(j, r, client_order_id);
+}
+
 /// Query parameters for `GET /v2/orders`.
 struct order_query {
     std::optional<alpaca::order_status_filter> status;
@@ -434,6 +540,12 @@ struct cancel_order_result {
 inline void from_json(const json &j, cancel_order_result &r) {
     VARIABLE_FROM_JSON(j, r, id);
     INT_FROM_JSON(j, r, status);
+}
+
+inline void to_json(json &j, const cancel_order_result &r) {
+    j = json::object();
+    VARIABLE_TO_JSON(j, r, id);
+    VARIABLE_TO_JSON(j, r, status);
 }
 
 }   // namespace alpaca

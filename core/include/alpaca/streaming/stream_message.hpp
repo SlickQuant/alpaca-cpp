@@ -246,4 +246,19 @@ inline void from_json(const json &j, trade_update &u) {
     }
 }
 
+/// Writes the `data` of a `trade_updates` message. Execution fields appear only when set, the
+/// way Alpaca sends them on execution events.
+inline void to_json(json &j, const trade_update &u) {
+    j = json::object();
+    ENUM_TO_JSON(j, u, event);
+    j["order"] = u.order;
+    if (!u.execution_id.empty()) {
+        VARIABLE_TO_JSON(j, u, execution_id);
+    }
+    DOUBLE_TO_JSON_IF_SET(j, u, price);
+    DOUBLE_TO_JSON_IF_SET(j, u, qty);
+    DOUBLE_TO_JSON_IF_SET(j, u, position_qty);
+    TIMESTAMP_TO_JSON(j, u, timestamp);
+}
+
 }   // namespace alpaca

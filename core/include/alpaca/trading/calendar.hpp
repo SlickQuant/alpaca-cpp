@@ -54,6 +54,17 @@ inline void from_json(const json &j, calendar_day &c) {
     c.session_close_ns = time_of_day_to_nanoseconds(c.session_close);
 }
 
+/// Writes the raw strings, which are what Alpaca sends; the `_ns` fields are derived from them.
+inline void to_json(json &j, const calendar_day &c) {
+    j = json::object();
+    VARIABLE_TO_JSON(j, c, date);
+    VARIABLE_TO_JSON(j, c, open);
+    VARIABLE_TO_JSON(j, c, close);
+    VARIABLE_TO_JSON(j, c, session_open);
+    VARIABLE_TO_JSON(j, c, session_close);
+    VARIABLE_TO_JSON(j, c, settlement_date);
+}
+
 /// Query parameters for `GET /v2/calendar`.
 struct calendar_query {
     std::optional<std::string> start;       ///< YYYY-MM-DD
@@ -83,6 +94,14 @@ inline void from_json(const json &j, market_clock &c) {
     TIMESTAMP_FROM_JSON(j, c, next_open);
     TIMESTAMP_FROM_JSON(j, c, next_close);
     BOOL_FROM_JSON(j, c, is_open);
+}
+
+inline void to_json(json &j, const market_clock &c) {
+    j = json::object();
+    TIMESTAMP_TO_JSON(j, c, timestamp);
+    TIMESTAMP_TO_JSON(j, c, next_open);
+    TIMESTAMP_TO_JSON(j, c, next_close);
+    VARIABLE_TO_JSON(j, c, is_open);
 }
 
 // ---------------------------------------------------------------------------

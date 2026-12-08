@@ -10,6 +10,9 @@
 #include <alpaca/common.hpp>
 #include <alpaca/utils.hpp>
 
+#include <cstdlib>
+#include <limits>
+
 namespace alpaca::tests {
 
 namespace {
@@ -170,6 +173,36 @@ TEST(NumberFormatting, HandlesNegativeAndZero) {
 TEST(NumberFormatting, NonFiniteYieldsEmpty) {
     EXPECT_TRUE(to_string(std::nan("")).empty());
     EXPECT_TRUE(to_string(std::numeric_limits<double>::infinity()).empty());
+}
+
+// Response writers use to_exact_string: a stored price or P/L ratio must read back unchanged.
+TEST(ExactNumberFormatting, EveryValueReadsBackExactly) {
+    for (const double value : {123.123456789123, -0.0013425823233392, 0.1 + 0.2, 1e-12, 1e20, 0.000016,
+                               std::numeric_limits<double>::denorm_min(), std::numeric_limits<double>::max()}) {
+        const auto text = to_exact_string(value);
+        EXPECT_EQ(text.find_first_of("eE"), std::string::npos) << text;
+        EXPECT_EQ(std::strtod(text.c_str(), nullptr), value) << text;
+    }
+}
+
+TEST(ExactNumberFormatting, KeepsDigitsToStringRoundsAway) {
+    EXPECT_EQ(to_string(123.123456789123), "123.123456789");
+    EXPECT_EQ(to_exact_string(123.123456789123), "123.123456789123");
+    EXPECT_EQ(to_exact_string(1e-12), "0.000000000001");
+}
+
+TEST(ExactNumberFormatting, UsesTheShortestForm) {
+    EXPECT_EQ(to_exact_string(100.0), "100");
+    EXPECT_EQ(to_exact_string(1.5), "1.5");
+    EXPECT_EQ(to_exact_string(0.1), "0.1");
+    EXPECT_EQ(to_exact_string(-2.25), "-2.25");
+    EXPECT_EQ(to_exact_string(0.0), "0");
+    EXPECT_EQ(to_exact_string(-0.0), "0");
+}
+
+TEST(ExactNumberFormatting, NonFiniteYieldsEmpty) {
+    EXPECT_TRUE(to_exact_string(std::nan("")).empty());
+    EXPECT_TRUE(to_exact_string(-std::numeric_limits<double>::infinity()).empty());
 }
 
 TEST(FloatingPointHelpers, FixFloatingError) {

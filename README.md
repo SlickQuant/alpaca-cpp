@@ -488,6 +488,25 @@ from "a limit price of zero":
 if (order.limit_price) { use(*order.limit_price); }
 ```
 
+### Serving the API
+
+The trading models also work in the other direction, for a simulator or test double that
+answers the SDK. `order`, `account`, `position`, `asset`, `calendar_day`, `market_clock`,
+`trade_update`, `cancel_order_result` and `close_position_result` write themselves the way
+Alpaca sends them: numbers quoted, RFC-3339 times, null for anything unset. Numbers go
+through `alpaca::to_exact_string`, so a stored double reads back unchanged. `order_request`
+and `replace_order_request` read request bodies.
+
+```cpp
+nlohmann::json body = order;   // what GET /v2/orders/{id} returns
+
+auto request = nlohmann::json::parse(text).get<alpaca::order_request>();
+if (request.time_in_force == alpaca::time_in_force::unknown) { /* reject: not sent */ }
+```
+
+A field the body leaves out stays unset, and `time_in_force` reads as `unknown` rather than
+the `day` a caller starts from. Market data frames have no writer yet.
+
 ### Rate limiting
 
 Each client carries a lock-free GCRA token bucket (200 requests/minute by default, matching
@@ -620,7 +639,8 @@ The suite has two tiers:
 - **Offline unit tests** — run with no credentials and no network. They cover RFC-3339
   parsing edge cases, query-string encoding, number formatting, error mapping, rate-limiter
   accounting under concurrent threads, client construction (base URL and environment
-  selection), and `from_json` against captured Alpaca payloads.
+  selection), and `from_json` against captured Alpaca payloads. The server-side `to_json`
+  direction writes whole payloads back, and the keys, JSON types and values have to match.
 - **Integration tests** — skipped unless credentials are configured. The trading group needs
   **paper** credentials (`APCA_PAPER_API_KEY_ID` / `APCA_PAPER_API_SECRET_KEY`, or the
   unprefixed pair if that holds paper keys) and only ever talks to paper trading; orders are

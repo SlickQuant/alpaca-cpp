@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -278,6 +279,21 @@ std::string to_string(double value) {
         }
     }
     return s.empty() ? "0" : s;
+}
+
+std::string to_exact_string(double value) {
+    if (std::isnan(value) || std::isinf(value)) {
+        return {};
+    }
+    if (value == 0.) {
+        value = 0.;   // -0 goes out as 0
+    }
+
+    // Shortest round-trip digits. Fixed notation is widest for the smallest subnormal, about
+    // 330 characters, so 512 leaves room.
+    char buffer[512];
+    const auto [end, ec] = std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::fixed);
+    return ec == std::errc{} ? std::string(buffer, end) : std::string{};
 }
 
 std::string url_encode(std::string_view value) {

@@ -38,6 +38,10 @@ struct asset {
     /// Free-form flags: "ptp_no_exception", "ptp_with_exception", "ipo", "has_options",
     /// "options_late_close", "fractional_eh_enabled", "overnight_tradable", "overnight_halted".
     std::vector<std::string> attributes;
+    // Crypto only: Alpaca leaves these out for every other class.
+    std::optional<double> min_order_size;
+    std::optional<double> min_trade_increment;
+    std::optional<double> price_increment;
 
     bool has_attribute(std::string_view attribute) const noexcept {
         return std::ranges::find(attributes, attribute) != attributes.end();
@@ -68,6 +72,34 @@ inline void from_json(const json &j, asset &a) {
     DOUBLE_FROM_JSON(j, a, margin_requirement_long);
     DOUBLE_FROM_JSON(j, a, margin_requirement_short);
     VARIABLE_FROM_JSON(j, a, attributes);
+    OPTIONAL_DOUBLE_FROM_JSON(j, a, min_order_size);
+    OPTIONAL_DOUBLE_FROM_JSON(j, a, min_trade_increment);
+    OPTIONAL_DOUBLE_FROM_JSON(j, a, price_increment);
+}
+
+/// Writes an asset the way the assets endpoint sends it, with the class under `"class"`.
+inline void to_json(json &j, const asset &a) {
+    j = json::object();
+    VARIABLE_TO_JSON(j, a, id);
+    VARIABLE_TO_JSON(j, a, symbol);
+    VARIABLE_TO_JSON(j, a, name);
+    ENUM_TO_JSON_KEY(j, a, asset_class, "class");
+    ENUM_TO_JSON(j, a, exchange);
+    ENUM_TO_JSON(j, a, status);
+    VARIABLE_TO_JSON(j, a, tradable);
+    VARIABLE_TO_JSON(j, a, marginable);
+    VARIABLE_TO_JSON(j, a, shortable);
+    VARIABLE_TO_JSON(j, a, easy_to_borrow);
+    VARIABLE_TO_JSON(j, a, fractionable);
+    // A bare number on the wire, where the two requirements below are quoted.
+    const double mmr = a.maintenance_margin_requirement;
+    j["maintenance_margin_requirement"] = std::trunc(mmr) == mmr ? json(static_cast<int64_t>(mmr)) : json(mmr);
+    DOUBLE_TO_JSON(j, a, margin_requirement_long);
+    DOUBLE_TO_JSON(j, a, margin_requirement_short);
+    VARIABLE_TO_JSON(j, a, attributes);
+    DOUBLE_TO_JSON_IF_SET(j, a, min_order_size);
+    DOUBLE_TO_JSON_IF_SET(j, a, min_trade_increment);
+    DOUBLE_TO_JSON_IF_SET(j, a, price_increment);
 }
 
 /// Query parameters for `GET /v2/assets`.

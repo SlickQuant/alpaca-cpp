@@ -76,6 +76,7 @@ if (BUILD_ALPACA_CORE)
         request_context_tests.cpp
         trading_model_tests.cpp
         order_request_tests.cpp
+        server_json_tests.cpp
         trading_integration_tests.cpp
         data_model_tests.cpp
         data_query_tests.cpp

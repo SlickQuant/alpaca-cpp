@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -281,6 +282,69 @@ inline uint32_t compute_number_decimals(double value) {
 /// Alpaca rejects `1e-05` style payloads for qty/price fields, so this is used
 /// everywhere a number is serialised into a request body or query string.
 std::string to_string(double value);
+
+/// Formats a double in fixed notation, using the fewest digits that parse back to the same
+/// value. -0 comes out as 0. The response writers below use it, since a stored average price or
+/// P/L ratio has to survive a round trip. `to_string` rounds to nine places instead, which keeps
+/// float noise out of a request body.
+std::string to_exact_string(double value);
+
+// ---------------------------------------------------------------------------
+// JSON field emission
+//
+// The mirror of the extraction above, for code that serves the API: a simulator, a test double,
+// a recorder. Output follows the Trading API, with numbers quoted and every digit kept (see
+// `to_exact_string`), RFC-3339 times, and null where Alpaca reports a field as unset. Each
+// `to_json` mirrors the `from_json` above it, so parsing what it writes gives the model back.
+// ---------------------------------------------------------------------------
+
+/// An RFC-3339 timestamp, or null for 0 (the event has not happened).
+inline json timestamp_to_json(uint64_t nanoseconds) {
+    return nanoseconds == 0 ? json(nullptr) : json(to_rfc3339(nanoseconds));
+}
+
+/// A nullable number as Alpaca's quoted string, or null.
+inline json optional_double_to_json(const std::optional<double> &value) {
+    return value ? json(to_exact_string(*value)) : json(nullptr);
+}
+
+/// A string Alpaca sends as null when it has no value, e.g. `replaced_by`.
+inline json string_or_null(const std::string &value) {
+    return value.empty() ? json(nullptr) : json(value);
+}
+
+/// The inverse of `string_from_json` for a field Alpaca sends unquoted: digits go out as a
+/// bare number, anything else as a string, and empty as null.
+inline json scalar_to_json(std::string_view text) {
+    if (text.empty()) {
+        return json(nullptr);
+    }
+    if (text.size() < 19 && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; })) {
+        return json(std::stoll(std::string(text)));
+    }
+    return json(std::string(text));
+}
+
+/// An enum's wire spelling, or null for `unknown`.
+template <typename Enum>
+json enum_to_json(Enum value) {
+    return value == Enum::unknown ? json(nullptr) : json(to_string_view(value));
+}
+
+#define VARIABLE_TO_JSON(j, o, field)           (j)[#field] = (o).field
+#define DOUBLE_TO_JSON(j, o, field)             (j)[#field] = alpaca::to_exact_string((o).field)
+#define OPTIONAL_DOUBLE_TO_JSON(j, o, field)    (j)[#field] = alpaca::optional_double_to_json((o).field)
+#define NULLABLE_STRING_TO_JSON(j, o, field)    (j)[#field] = alpaca::string_or_null((o).field)
+#define SCALAR_TO_JSON(j, o, field)             (j)[#field] = alpaca::scalar_to_json((o).field)
+#define TIMESTAMP_TO_JSON(j, o, field)          (j)[#field] = alpaca::timestamp_to_json((o).field)
+#define ENUM_TO_JSON(j, o, field)               (j)[#field] = alpaca::enum_to_json((o).field)
+#define ENUM_TO_JSON_KEY(j, o, field, key)      (j)[key] = alpaca::enum_to_json((o).field)
+
+/// Enum whose wire value goes out unquoted. See ENUM_FROM_JSON_SCALAR_WITH.
+#define SCALAR_ENUM_TO_JSON(j, o, field)        (j)[#field] = alpaca::scalar_to_json(to_string_view((o).field))
+
+/// Nullable number that Alpaca leaves out, rather than sending null, when it has no value.
+#define DOUBLE_TO_JSON_IF_SET(j, o, field)      if ((o).field) (j)[#field] = alpaca::to_exact_string(*(o).field)
 
 // ---------------------------------------------------------------------------
 // query_builder

@@ -6,6 +6,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+Adds the server-side direction, so a simulator or test double can answer the SDK with its own
+models.
+
+### Added
+
+- `to_json` overloads for `order`, `account`, `position`, `asset`, `calendar_day`,
+  `market_clock`, `trade_update`, `cancel_order_result` and `close_position_result` write
+  the models the way Alpaca sends them, so parsing the output gives the model back exactly.
+  `from_json` reads `order_request` and `replace_order_request` bodies, and a body without
+  `time_in_force` gives `unknown` instead of `day`.
+- `to_exact_string(double)`, the shortest fixed-notation text that parses back to the same
+  double. The writers use it, so a fill price or P/L ratio keeps every digit. Requests keep
+  `to_string`, which rounds to nine places.
+- `asset::min_order_size`, `min_trade_increment` and `price_increment`, which Alpaca sends
+  for crypto pairs.
+
 ## [0.3.0] - 2026-12-07
 
 Adds overnight (23/5) trading: per-market calendars and clocks with every session bound, and
@@ -273,7 +291,8 @@ JSON websocket stream. Every client comes in blocking and coroutine form
 - Four examples: `trading_overview`, `place_and_cancel_order`, `market_data_overview` and
   `stream_market_data`.
 
-[Unreleased]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/SlickQuant/alpaca-cpp/releases/tag/v0.1.0

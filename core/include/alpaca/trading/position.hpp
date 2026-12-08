@@ -65,6 +65,30 @@ inline void from_json(const json &j, position &p) {
     DOUBLE_FROM_JSON(j, p, unrealized_intraday_plpc);
 }
 
+inline void to_json(json &j, const position &p) {
+    j = json::object();
+    VARIABLE_TO_JSON(j, p, asset_id);
+    VARIABLE_TO_JSON(j, p, symbol);
+    ENUM_TO_JSON(j, p, asset_class);
+    ENUM_TO_JSON(j, p, exchange);
+    ENUM_TO_JSON(j, p, side);
+    VARIABLE_TO_JSON(j, p, asset_marginable);
+
+    DOUBLE_TO_JSON(j, p, qty);
+    DOUBLE_TO_JSON(j, p, qty_available);
+    DOUBLE_TO_JSON(j, p, avg_entry_price);
+    DOUBLE_TO_JSON(j, p, market_value);
+    DOUBLE_TO_JSON(j, p, cost_basis);
+    DOUBLE_TO_JSON(j, p, current_price);
+    DOUBLE_TO_JSON(j, p, lastday_price);
+    DOUBLE_TO_JSON(j, p, change_today);
+
+    DOUBLE_TO_JSON(j, p, unrealized_pl);
+    DOUBLE_TO_JSON(j, p, unrealized_plpc);
+    DOUBLE_TO_JSON(j, p, unrealized_intraday_pl);
+    DOUBLE_TO_JSON(j, p, unrealized_intraday_plpc);
+}
+
 /// How much of a position to liquidate. Exactly one of qty / percentage may be set;
 /// leaving both unset closes the whole position.
 struct close_position_request {
@@ -93,6 +117,17 @@ inline void from_json(const json &j, close_position_result &r) {
     INT_FROM_JSON(j, r, status);
     // Alpaca nests the liquidating order under "body".
     STRUCT_FROM_JSON_KEY(j, r, order, "body");
+}
+
+/// `body` carries the order only when the close was accepted. A refused close has an error
+/// body this model doesn't hold, so it goes out without one.
+inline void to_json(json &j, const close_position_result &r) {
+    j = json::object();
+    VARIABLE_TO_JSON(j, r, symbol);
+    VARIABLE_TO_JSON(j, r, status);
+    if (r.is_ok()) {
+        j["body"] = r.order;
+    }
 }
 
 }   // namespace alpaca

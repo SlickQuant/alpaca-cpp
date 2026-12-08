@@ -127,6 +127,59 @@ inline void from_json(const json &j, account &a) {
     TIMESTAMP_FROM_JSON(j, a, balance_asof);
 }
 
+/// Writes an account the way the Trading API sends it, with the approval levels and the
+/// crypto tier as bare numbers and `balance_asof` as a date.
+inline void to_json(json &j, const account &a) {
+    j = json::object();
+    VARIABLE_TO_JSON(j, a, id);
+    VARIABLE_TO_JSON(j, a, account_number);
+    VARIABLE_TO_JSON(j, a, currency);
+    ENUM_TO_JSON(j, a, status);
+    ENUM_TO_JSON(j, a, crypto_status);
+    SCALAR_ENUM_TO_JSON(j, a, options_approved_level);
+    SCALAR_ENUM_TO_JSON(j, a, options_trading_level);
+
+    DOUBLE_TO_JSON(j, a, buying_power);
+    DOUBLE_TO_JSON(j, a, regt_buying_power);
+    DOUBLE_TO_JSON(j, a, daytrading_buying_power);
+    DOUBLE_TO_JSON(j, a, effective_buying_power);
+    DOUBLE_TO_JSON(j, a, non_marginable_buying_power);
+    DOUBLE_TO_JSON(j, a, options_buying_power);
+    DOUBLE_TO_JSON(j, a, bod_dtbp);
+
+    DOUBLE_TO_JSON(j, a, cash);
+    DOUBLE_TO_JSON(j, a, accrued_fees);
+    DOUBLE_TO_JSON(j, a, pending_transfer_in);
+    DOUBLE_TO_JSON(j, a, pending_transfer_out);
+    DOUBLE_TO_JSON(j, a, pending_reg_taf_fees);
+
+    DOUBLE_TO_JSON(j, a, portfolio_value);
+    DOUBLE_TO_JSON(j, a, equity);
+    DOUBLE_TO_JSON(j, a, last_equity);
+    DOUBLE_TO_JSON(j, a, long_market_value);
+    DOUBLE_TO_JSON(j, a, short_market_value);
+    DOUBLE_TO_JSON(j, a, position_market_value);
+
+    DOUBLE_TO_JSON(j, a, initial_margin);
+    DOUBLE_TO_JSON(j, a, maintenance_margin);
+    DOUBLE_TO_JSON(j, a, last_maintenance_margin);
+    DOUBLE_TO_JSON(j, a, sma);
+    DOUBLE_TO_JSON(j, a, multiplier);
+    VARIABLE_TO_JSON(j, a, daytrade_count);
+    VARIABLE_TO_JSON(j, a, intraday_adjustments);
+
+    VARIABLE_TO_JSON(j, a, pattern_day_trader);
+    VARIABLE_TO_JSON(j, a, trading_blocked);
+    VARIABLE_TO_JSON(j, a, transfers_blocked);
+    VARIABLE_TO_JSON(j, a, account_blocked);
+    VARIABLE_TO_JSON(j, a, trade_suspended_by_user);
+    VARIABLE_TO_JSON(j, a, shorting_enabled);
+
+    SCALAR_TO_JSON(j, a, crypto_tier);
+    TIMESTAMP_TO_JSON(j, a, created_at);
+    j["balance_asof"] = a.balance_asof == 0 ? json(nullptr) : json(to_date_string(a.balance_asof));
+}
+
 /// Mutable account settings. `GET`/`PATCH /v2/account/configurations`.
 struct account_configurations {
     alpaca::dtbp_check dtbp_check = alpaca::dtbp_check::unknown;
