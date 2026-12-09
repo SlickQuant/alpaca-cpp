@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-09
+
+Fixes a crash when a stream is destroyed while its socket's thread is still in a callback.
+
+### Fixed
+
+- `shutdown()` now waits for a socket callback that is already running, and a callback that
+  starts later returns without touching the stream. Before, it only started the socket's close
+  and returned, so a stream destroyed right after a refused `connect()` was freed under its own
+  error handler and crashed.
+
 ## [0.3.1] - 2026-12-07
 
 Adds the server-side direction, so a simulator or test double can answer the SDK with its own
@@ -291,7 +302,8 @@ JSON websocket stream. Every client comes in blocking and coroutine form
 - Four examples: `trading_overview`, `place_and_cancel_order`, `market_data_overview` and
   `stream_market_data`.
 
-[Unreleased]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/SlickQuant/alpaca-cpp/compare/v0.1.0...v0.2.0

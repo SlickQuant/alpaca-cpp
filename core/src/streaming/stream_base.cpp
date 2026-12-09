@@ -12,6 +12,71 @@
 
 namespace alpaca::detail {
 
+/// Counts the socket callbacks running into a stream so `shutdown()` can wait them out. The
+/// socket holds a shared copy: slick-net may run a callback after the stream is gone, and that
+/// callback has to find the gate closed instead of reaching a destroyed stream. Atomics only,
+/// no lock.
+struct stream_callback_gate {
+    std::atomic<uint32_t> running{0};
+    std::atomic_bool closed{false};
+
+    /// The gate this thread is inside and how deep, so a stream shut down from its own
+    /// callback does not wait for itself.
+    static thread_local const stream_callback_gate *current;
+    static thread_local uint32_t depth;
+
+    class entry {
+    public:
+        explicit entry(stream_callback_gate &gate) noexcept
+            : gate_(gate), outer_(current), outer_depth_(depth) {
+            depth = current == &gate ? depth + 1 : 1;
+            current = &gate;
+            // seq_cst on both sides: either this sees `closed`, or close() sees it running.
+            gate_.running.fetch_add(1, std::memory_order_seq_cst);
+        }
+        ~entry() {
+            gate_.running.fetch_sub(1, std::memory_order_release);
+            current = outer_;
+            depth = outer_depth_;
+        }
+        entry(const entry &) = delete;
+        entry& operator=(const entry &) = delete;
+
+        bool open() const noexcept { return !gate_.closed.load(std::memory_order_seq_cst); }
+
+    private:
+        stream_callback_gate &gate_;
+        const stream_callback_gate *outer_;
+        uint32_t outer_depth_;
+    };
+
+    void close() noexcept {
+        closed.store(true, std::memory_order_seq_cst);
+        const uint32_t own = current == this ? depth : 0;
+        while (running.load(std::memory_order_seq_cst) > own) {
+            std::this_thread::yield();
+        }
+    }
+};
+
+thread_local const stream_callback_gate *stream_callback_gate::current = nullptr;
+thread_local uint32_t stream_callback_gate::depth = 0;
+
+namespace {
+
+/// Wraps `f` in `gate`: it is skipped once the stream shuts down, and its shutdown waits for it.
+template <typename F>
+auto gated(const std::shared_ptr<stream_callback_gate> &gate, F f) {
+    return [gate, f = std::move(f)](auto &&...args) {
+        const stream_callback_gate::entry entry(*gate);
+        if (entry.open()) {
+            f(std::forward<decltype(args)>(args)...);
+        }
+    };
+}
+
+}   // namespace
+
 /// The socket lives here rather than in the header so Boost.Beast stays out of every
 /// translation unit that merely wants to receive quotes.
 struct stream_base::socket_holder {
@@ -31,13 +96,14 @@ stream_base::stream_base(std::string url, credentials creds, frame_type outbound
     : url_(std::move(url))
     , creds_(std::move(creds))
     , outbound_(outbound)
+    , gate_(std::make_shared<stream_callback_gate>())
 {
     socket_ = std::make_unique<socket_holder>(
         url_,
-        [this] { handle_socket_connected(); },
-        [this] { handle_socket_disconnected(); },
-        [this](const char *data, std::size_t len) { handle_socket_data(data, len); },
-        [this](std::string &&err) { handle_socket_error(std::move(err)); });
+        gated(gate_, [this] { handle_socket_connected(); }),
+        gated(gate_, [this] { handle_socket_disconnected(); }),
+        gated(gate_, [this](const char *data, std::size_t len) { handle_socket_data(data, len); }),
+        gated(gate_, [this](std::string &&err) { handle_socket_error(std::move(err)); }));
 }
 
 stream_base::~stream_base() {
@@ -61,6 +127,9 @@ void stream_base::shutdown() noexcept {
         if (reconnect_thread_.joinable()) {
             reconnect_thread_.join();
         }
+        // Closing the socket only starts the shutdown, so a callback may still be running on
+        // its thread even though it already released connect(). Wait it out before returning.
+        gate_->close();
         if (socket_) {
             socket_->ws.close();
         }

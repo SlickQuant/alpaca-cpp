@@ -53,6 +53,8 @@ enum class frame_type : uint8_t {
     binary,
 };
 
+struct stream_callback_gate;    ///< lets `shutdown()` wait out running socket callbacks
+
 /// Shared websocket plumbing for every Alpaca stream.
 ///
 /// Owns the socket, the authentication handshake, the reconnect loop and the JSON
@@ -135,7 +137,8 @@ protected:
     /// Routes an Alpaca protocol error to the caller's handler.
     void report_error(const stream_error &error);
 
-    /// Closes the socket and joins the reconnect thread without touching any virtual.
+    /// Closes the socket and joins the reconnect thread without touching any virtual. When it
+    /// returns, no socket callback is running into the stream and none can start.
     ///
     /// Every derived destructor **must** call this first. Once a derived destructor has
     /// run, its overrides are gone, and an in-flight callback reaching `handle_payload`
@@ -157,6 +160,8 @@ private:
     std::string url_;
     credentials creds_;
     frame_type outbound_;
+    /// Shared with the socket's callbacks, which slick-net may still hold after the stream is gone.
+    std::shared_ptr<stream_callback_gate> gate_;
     std::unique_ptr<socket_holder> socket_;
 
     std::atomic<stream_state> state_{stream_state::disconnected};

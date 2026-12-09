@@ -84,6 +84,7 @@ if (BUILD_ALPACA_CORE)
         data_integration_tests.cpp
         streaming_model_tests.cpp
         streaming_stream_tests.cpp
+        streaming_lifetime_tests.cpp
         streaming_integration_tests.cpp
     )
     target_link_libraries(alpaca_tests PRIVATE slick::alpaca-cpp)
